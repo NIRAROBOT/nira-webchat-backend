@@ -242,6 +242,41 @@ rgba(10,14,20,0.92) 100%
   color: #f5f9ff;
 }
 
+.header-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.user-profile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.profile-name {
+  max-width: 180px;
+  overflow: hidden;
+  color: rgba(255,255,255,0.72);
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-plan {
+  padding: 2px 7px;
+  border: 1px solid rgba(77,163,255,0.24);
+  border-radius: 999px;
+  color: #8dcbff;
+  background: rgba(29,155,240,0.1);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+}
+
 /* 🔥 LOGO */
 .logo {
   width: 28px;
@@ -449,8 +484,39 @@ button {
   width: 100%;
 }
 
-.input-row #msg {
+  .input-row #msg {
   flex: 1;
+}
+
+.image-preview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid rgba(77,163,255,0.18);
+  border-radius: 14px;
+  background: rgba(255,255,255,0.06);
+  color: rgba(255,255,255,0.78);
+  font-size: 12px;
+}
+
+.image-preview.hidden {
+  display: none;
+}
+
+.image-preview img {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  object-fit: cover;
+}
+
+.image-preview button {
+  margin-left: auto;
+  min-height: 30px;
+  padding: 4px 8px;
+  border-radius: 10px;
+  font-size: 12px;
 }
 @media (max-width: 640px) {
   #chat-container {
@@ -484,8 +550,14 @@ button {
     <button id="closePanelBtn">✕</button>
   </div>
 
-  <div class="panel-item active">
-    Welcome Chat
+  <div id="newChatBtn" class="panel-item" role="button" tabindex="0">
+    + New Chat
+  </div>
+
+  <div id="conversationList"></div>
+
+  <div id="logoutBtn" class="panel-item" role="button" tabindex="0">
+    Log out
   </div>
 
 </div>
@@ -496,7 +568,13 @@ button {
     <button id="menuToggle">☰</button>
     <div class="header-left">
       <img src="nira-avatar.png" class="avatar" />
-      <div class="title">NIRA AI</div>
+      <div class="header-identity">
+        <div class="title">NIRA AI</div>
+        <div id="userProfile" class="user-profile" hidden>
+          <span id="profileName" class="profile-name"></span>
+          <span id="profilePlan" class="profile-plan"></span>
+        </div>
+      </div>
     </div>
 
     <img src="nira-logo.png" class="logo" />
@@ -516,9 +594,16 @@ button {
   </div>
 
    <div class="input-row">
+  <button id="imageUploadBtn" class="mic-button">+</button>
+  <input id="imageUploadInput" type="file" accept="image/*" hidden />
   <textarea id="msg" placeholder="Ask NIRA something..."></textarea>
   <button id="micBtn" class="mic-button">🎤</button>
   <button id="sendBtn">➜</button>
+  </div>
+  <div id="imagePreview" class="image-preview hidden">
+    <img id="imagePreviewThumb" alt="Selected reference" />
+    <span id="imagePreviewName"></span>
+    <button id="clearImageBtn" type="button">Remove</button>
   </div>
    
   </div>
@@ -526,12 +611,60 @@ button {
   </div>
 
 <script>
+window.niraAuthReady = new Promise(resolve => {
+  window.resolveNiraAuth = resolve;
+});
+
+async function authenticatedFetch(url, options = {}) {
+  const auth = await window.niraAuthReady;
+  return auth.fetch(url, options);
+}
+
+async function performLogout() {
+  const auth = await window.niraAuthReady;
+  return auth.logout();
+}
+
 const input = document.getElementById("msg");
 const sendBtn = document.getElementById("sendBtn");
 const micBtn = document.getElementById("micBtn");
+const imageUploadBtn = document.getElementById("imageUploadBtn");
+const imageUploadInput = document.getElementById("imageUploadInput");
+const imagePreview = document.getElementById("imagePreview");
+const imagePreviewThumb = document.getElementById("imagePreviewThumb");
+const imagePreviewName = document.getElementById("imagePreviewName");
+const clearImageBtn = document.getElementById("clearImageBtn");
 const messages = document.getElementById("messages");
 const menuToggle = document.getElementById("menuToggle");
 const sidePanel = document.getElementById("sidePanel");
+const newChatBtn = document.getElementById("newChatBtn");
+const conversationList = document.getElementById("conversationList");
+const logoutBtn = document.getElementById("logoutBtn");
+
+function startNewChat() {
+  activeConversationId = null;
+  localStorage.removeItem("niraActiveConversationId");
+  clearActiveImage();
+  messages.innerHTML = "";
+  renderConversationList(savedConversations);
+  sidePanel.classList.remove("open");
+}
+
+newChatBtn.addEventListener("click", startNewChat);
+newChatBtn.addEventListener("keydown", event => {
+  if (event.key === "Enter" || event.key === " ") {
+    event.preventDefault();
+    startNewChat();
+  }
+});
+
+logoutBtn.addEventListener("click", performLogout);
+logoutBtn.addEventListener("keydown", event => {
+  if (event.key === "Enter" || event.key === " ") {
+    event.preventDefault();
+    performLogout();
+  }
+});
 
 menuToggle.addEventListener("click", () => {
 
@@ -556,6 +689,89 @@ function autoResizeTextarea() {
 }
 
 input.addEventListener("input", autoResizeTextarea);
+
+let selectedReferenceImage = null;
+let lastGeneratedImage = null;
+let activeImage = null;
+let isRestoringActiveImage = false;
+let activeImageRestoreToken = 0;
+
+function setActiveImage({
+  blob,
+  mimeType = "image/png",
+  conversationId = activeConversationId,
+  source,
+  storageBucket = null,
+  storagePath = null,
+  messageIndex = null
+}) {
+  activeImage = {
+    blob,
+    mimeType,
+    conversationId,
+    source,
+    storageBucket,
+    storagePath,
+    messageIndex
+  };
+
+  lastGeneratedImage = {
+    blob,
+    mimeType
+  };
+
+  console.log("[activeImage] set", {
+    source,
+    conversationId,
+    hasBlob: Boolean(blob),
+    mimeType,
+    storagePath,
+    messageIndex
+  });
+}
+
+function clearActiveImage() {
+  activeImage = null;
+  lastGeneratedImage = null;
+  console.log("[activeImage] cleared");
+}
+
+function clearSelectedReferenceImage() {
+  if (activeImage?.source === "uploaded") {
+    clearActiveImage();
+  }
+
+  selectedReferenceImage = null;
+  imageUploadInput.value = "";
+  imagePreviewThumb.removeAttribute("src");
+  imagePreviewName.textContent = "";
+  imagePreview.classList.add("hidden");
+}
+
+imageUploadBtn.addEventListener("click", () => {
+  imageUploadInput.click();
+});
+
+imageUploadInput.addEventListener("change", () => {
+  const file = imageUploadInput.files?.[0];
+
+  if (!file) {
+    clearSelectedReferenceImage();
+    return;
+  }
+
+  selectedReferenceImage = file;
+  setActiveImage({
+    blob: file,
+    mimeType: file.type || "image/png",
+    source: "uploaded"
+  });
+  imagePreviewThumb.src = URL.createObjectURL(file);
+  imagePreviewName.textContent = file.name;
+  imagePreview.classList.remove("hidden");
+});
+
+clearImageBtn.addEventListener("click", clearSelectedReferenceImage);
 
  function addMessage(role, text) {
 
@@ -587,6 +803,260 @@ input.addEventListener("input", autoResizeTextarea);
 
   messages.appendChild(div);
   messages.scrollTop = messages.scrollHeight;
+}
+
+function isImageRequest(text) {
+  const normalized = text.toLowerCase();
+  return [
+    "crea una imagen",
+    "genera una imagen",
+    "otra imagen",
+    "haz otra imagen",
+    "genera otra imagen",
+    "créame una imagen",
+    "creame una imagen",
+    "hazme una imagen",
+    "quiero una imagen",
+    "necesito una imagen",
+    "puedes hacer una imagen",
+    "puedes generar una imagen",
+    "crea una portada",
+    "haz una portada",
+    "genera una portada",
+    "genera un póster",
+    "genera un poster",
+    "crea un flyer",
+    "haz un flyer",
+    "haz un poster",
+    "diseña un logo",
+    "disena un logo",
+    "crea un wallpaper",
+    "haz una carátula",
+    "haz una caratula",
+    "genera una carátula",
+    "genera una caratula",
+    "diseña una portada",
+    "disena una portada",
+    "create an image",
+    "generate an image",
+    "another image",
+    "make another image",
+    "make a flyer",
+    "design a cover"
+  ].some(phrase => normalized.includes(phrase));
+}
+
+function addImageMessage(imageBase64, mimeType = "image/png") {
+  const div = document.createElement("div");
+  div.className = "bot";
+
+  const img = document.createElement("img");
+  img.src = `data:${mimeType};base64,${imageBase64}`;
+  img.alt = "Generated image";
+  img.style.maxWidth = "100%";
+  img.style.borderRadius = "16px";
+  img.style.display = "block";
+
+  div.appendChild(img);
+  messages.appendChild(div);
+  messages.scrollTop = messages.scrollHeight;
+
+  setActiveImage({
+    blob: base64ToBlob(imageBase64, mimeType),
+    mimeType,
+    source: "generated"
+  });
+}
+
+function base64ToBlob(base64, mimeType = "image/png") {
+  const byteCharacters = atob(base64);
+  const byteArrays = [];
+
+  for (let offset = 0; offset < byteCharacters.length; offset += 512) {
+    const slice = byteCharacters.slice(offset, offset + 512);
+    const byteNumbers = new Array(slice.length);
+
+    for (let i = 0; i < slice.length; i++) {
+      byteNumbers[i] = slice.charCodeAt(i);
+    }
+
+    byteArrays.push(new Uint8Array(byteNumbers));
+  }
+
+  return new Blob(byteArrays, { type: mimeType });
+}
+
+function isImageEditRequest(text) {
+  const normalized = text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+
+  return [
+    "quita",
+    "quitale",
+    "quitar",
+    "puedes incluir",
+    "podrias incluir",
+    "incluir",
+    "incluye",
+    "agrega",
+    "agregar",
+    "quita la palabra",
+    "quita el texto",
+    "deja solo",
+    "dejalo solo",
+    "dejala solo",
+    "elimina la palabra",
+    "elimina el texto",
+    "borra la palabra",
+    "borra el texto",
+    "cambia el texto",
+    "cambia la palabra",
+    "pon",
+    "poner",
+    "coloca",
+    "cambia",
+    "cambiar",
+    "cambiale",
+    "modifica",
+    "modificar",
+    "corrige",
+    "corregir",
+    "reemplaza",
+    "reemplazar",
+    "elimina",
+    "eliminar",
+    "haz que",
+    "quiero que",
+    "me gustaria que",
+    "podrias poner",
+    "podras incluir",
+    "hazla otra vez",
+    "hazlo otra vez",
+    "generala otra vez",
+    "remove",
+    "add",
+    "put",
+    "change",
+    "modify",
+    "fix",
+    "replace",
+    "make it again",
+    "generate it again",
+    "do it again"
+  ].some(phrase => normalized.includes(phrase));
+}
+
+function isImageContextRequest(text) {
+  const normalized = text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+
+  const visualWords = [
+    "imagen",
+    "caratula",
+    "portada",
+    "foto",
+    "diseno",
+    "grafico",
+    "logo",
+    "wallpaper",
+    "dibujo",
+    "visual",
+    "poster",
+    "arte",
+    "cover",
+    "artwork"
+  ];
+
+  const intentWords = [
+    "crea",
+    "genera",
+    "haz",
+    "hacer",
+    "incluye",
+    "incluir",
+    "agrega",
+    "agregar",
+    "pon",
+    "poner",
+    "cambia",
+    "cambiar",
+    "corrige",
+    "corregir",
+    "modifica",
+    "modificar",
+    "quita",
+    "quitar",
+    "reemplaza",
+    "reemplazar",
+    "podras",
+    "podrias",
+    "puedes",
+    "quiero",
+    "necesito",
+    "me gustaria"
+  ];
+
+  return visualWords.some(word => normalized.includes(word)) &&
+    intentWords.some(word => normalized.includes(word));
+}
+
+function isVisualSceneDescription(text) {
+  const normalized = text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+  const wordCount = normalized.split(/\s+/).filter(Boolean).length;
+
+  if (wordCount < 12) {
+    return false;
+  }
+
+  const generalQuestionPhrases = [
+    "que es",
+    "quien es",
+    "por que",
+    "como hago",
+    "explicame"
+  ];
+
+  if (generalQuestionPhrases.some(phrase => normalized.includes(phrase))) {
+    return false;
+  }
+
+  const sceneWords = [
+    "hombre",
+    "mujer",
+    "nina",
+    "nino",
+    "brazo",
+    "rostro",
+    "persona",
+    "escombros",
+    "ciudad",
+    "calle",
+    "edificio",
+    "luces",
+    "escenario",
+    "fondo",
+    "bandera",
+    "tatuaje",
+    "terremoto",
+    "ruinas",
+    "polvo",
+    "rescate",
+    "retrato",
+    "paisaje",
+    "camara",
+    "cinematografico",
+    "realista"
+  ];
+
+  const matchedSceneWords = sceneWords.filter(word => normalized.includes(word));
+  return matchedSceneWords.length >= 2;
 }
 
 const canvas = document.getElementById("particles");
@@ -661,6 +1131,268 @@ function animateParticles() {
 initParticles();
 animateParticles();
 
+let activeConversationId = localStorage.getItem("niraActiveConversationId");
+let savedConversations = [];
+let isSending = false;
+
+function renderConversationList(conversations) {
+  conversationList.innerHTML = "";
+
+  conversations.forEach(conversation => {
+    const item = document.createElement("div");
+    item.className = "panel-item";
+    item.role = "button";
+    item.tabIndex = 0;
+    item.dataset.conversationId = conversation.id;
+    item.textContent = conversation.title?.trim() || "Untitled Chat";
+
+    if (conversation.id === activeConversationId) {
+      item.classList.add("active");
+    }
+
+    item.addEventListener("click", () => loadConversation(conversation.id));
+    item.addEventListener("keydown", event => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        loadConversation(conversation.id);
+      }
+    });
+
+    conversationList.appendChild(item);
+  });
+}
+
+async function loadConversations() {
+  const res = await authenticatedFetch("/conversations");
+  if (!res.ok) {
+    throw new Error("Unable to load conversations.");
+  }
+
+  const data = await res.json();
+  savedConversations = data.conversations || [];
+  renderConversationList(savedConversations);
+}
+
+function applyConversationResponse(data, fallbackTitle) {
+  if (!data.conversationId) {
+    return;
+  }
+
+  activeConversationId = data.conversationId;
+  localStorage.setItem("niraActiveConversationId", activeConversationId);
+  if (activeImage) {
+    activeImage.conversationId = activeConversationId;
+  }
+
+  const existingConversationIndex = savedConversations.findIndex(
+    conversation => conversation.id === data.conversationId
+  );
+  const existingConversation =
+    existingConversationIndex >= 0 ? savedConversations[existingConversationIndex] : null;
+  const conversation = {
+    id: data.conversationId,
+    title: data.conversationTitle || existingConversation?.title || fallbackTitle
+  };
+
+  if (existingConversationIndex >= 0) {
+    savedConversations.splice(existingConversationIndex, 1);
+  }
+
+  savedConversations.unshift(conversation);
+  renderConversationList(savedConversations);
+
+  loadConversations().catch(error => {
+    console.error("Unable to refresh conversation list:", error);
+  });
+}
+
+function addStoredImageMessage(imageUrl) {
+  const div = document.createElement("div");
+  div.className = "bot";
+
+  const img = document.createElement("img");
+  img.src = imageUrl;
+  img.alt = "Generated image";
+  img.style.maxWidth = "100%";
+  img.style.borderRadius = "16px";
+  img.style.display = "block";
+
+  div.appendChild(img);
+  messages.appendChild(div);
+  messages.scrollTop = messages.scrollHeight;
+}
+
+function extractStoredImageReference(content) {
+  const bucketMatch = content.match(/^Image Bucket:\s*(.+)$/m);
+  const pathMatch = content.match(/^Image Path:\s*(.+)$/m);
+
+  return {
+    bucket: bucketMatch?.[1]?.trim(),
+    path: pathMatch?.[1]?.trim()
+  };
+}
+
+function isStoredImageMessage(message) {
+  return message.role === "assistant" &&
+    message.content?.includes("[IMAGE GENERATED]");
+}
+
+async function downloadStoredImageBlob(bucket, path) {
+  const res = await authenticatedFetch(
+    `/api/images/storage?bucket=${encodeURIComponent(bucket)}&path=${encodeURIComponent(path)}`
+  );
+
+  if (!res.ok) {
+    throw new Error("Unable to load stored image.");
+  }
+
+  return res.blob();
+}
+
+async function restoreActiveImageFromConversation(storedMessages, restoreToken) {
+  console.log("[activeImage] restore started", {
+    restoreToken,
+    conversationId: activeConversationId
+  });
+
+  const candidates = storedMessages
+    .map((message, index) => ({ message, index }))
+    .filter(({ message }) => isStoredImageMessage(message))
+    .map(({ message, index }) => ({
+      ...extractStoredImageReference(message.content),
+      index
+    }))
+    .filter(reference => reference.bucket && reference.path);
+
+  if (!candidates.length) {
+    clearActiveImage();
+    console.log("[activeImage] no restorable image found", {
+      restoreToken,
+      conversationId: activeConversationId
+    });
+    return;
+  }
+
+  const lastCandidate = candidates[candidates.length - 1];
+
+  try {
+    const imageBlob = await downloadStoredImageBlob(
+      lastCandidate.bucket,
+      lastCandidate.path
+    );
+
+    if (restoreToken !== activeImageRestoreToken) {
+      console.log("[activeImage] stale restore ignored", {
+        restoreToken,
+        activeImageRestoreToken
+      });
+      return;
+    }
+
+    setActiveImage({
+      blob: imageBlob,
+      mimeType: imageBlob.type || "image/png",
+      conversationId: activeConversationId,
+      source: "storage",
+      storageBucket: lastCandidate.bucket,
+      storagePath: lastCandidate.path,
+      messageIndex: lastCandidate.index
+    });
+
+    console.log("[activeImage] restore completed", {
+      restoreToken,
+      conversationId: activeConversationId,
+      storagePath: lastCandidate.path,
+      messageIndex: lastCandidate.index
+    });
+  } catch (error) {
+    console.error("[activeImage] restore failed:", error);
+    clearActiveImage();
+  }
+}
+
+async function renderStoredMessages(storedMessages) {
+  messages.innerHTML = "";
+
+  for (const message of storedMessages) {
+    const isGeneratedImage = isStoredImageMessage(message);
+
+    if (!isGeneratedImage) {
+      addMessage(message.role === "assistant" ? "bot" : "user", message.content);
+      continue;
+    }
+
+    const { bucket, path } = extractStoredImageReference(message.content);
+
+    if (!bucket || !path) {
+      addMessage("bot", message.content);
+      continue;
+    }
+
+    try {
+      const imageBlob = await downloadStoredImageBlob(bucket, path);
+      const imageUrl = URL.createObjectURL(imageBlob);
+      addStoredImageMessage(imageUrl);
+    } catch (error) {
+      console.error("Unable to render stored image:", error);
+      addMessage("bot", message.content);
+    }
+  }
+}
+
+async function loadConversation(conversationId) {
+  const restoreToken = ++activeImageRestoreToken;
+  isRestoringActiveImage = true;
+  activeConversationId = conversationId;
+  localStorage.setItem("niraActiveConversationId", activeConversationId);
+  clearActiveImage();
+  renderConversationList(savedConversations);
+
+  try {
+    const res = await authenticatedFetch(`/conversations/${conversationId}/messages`);
+    if (!res.ok) {
+      throw new Error("Unable to load conversation messages.");
+    }
+
+    const data = await res.json();
+    const storedMessages = data.messages || [];
+    await renderStoredMessages(storedMessages);
+    await restoreActiveImageFromConversation(storedMessages, restoreToken);
+    renderConversationList(savedConversations);
+    sidePanel.classList.remove("open");
+  } catch (error) {
+    console.error("Unable to load conversation:", error);
+  } finally {
+    if (restoreToken === activeImageRestoreToken) {
+      isRestoringActiveImage = false;
+    }
+  }
+}
+
+async function initializeConversations() {
+  try {
+    await loadConversations();
+
+    if (
+      activeConversationId &&
+      savedConversations.some(conversation => conversation.id === activeConversationId)
+    ) {
+      await loadConversation(activeConversationId);
+    } else if (activeConversationId) {
+      activeConversationId = null;
+      localStorage.removeItem("niraActiveConversationId");
+      messages.innerHTML = "";
+      renderConversationList(savedConversations);
+    } else {
+      messages.innerHTML = "";
+    }
+  } catch (error) {
+    console.error("Conversation initialization error:", error);
+  }
+}
+
+initializeConversations();
+
 sendBtn.addEventListener("click", send);
 input.addEventListener("keydown", e => {
   if (e.key === "Enter") send();
@@ -669,6 +1401,24 @@ input.addEventListener("keydown", e => {
 async function send() {
   const text = input.value.trim();
   if (!text) return;
+  if (isSending) return;
+  if (isRestoringActiveImage) {
+    console.log("[NIRA flow diagnosis] send blocked while restoring active image");
+    addMessage("bot", "NIRA todavía está cargando la imagen de esta conversación. Intenta nuevamente en un momento.");
+    return;
+  }
+  isSending = true;
+
+  console.log("[NIRA flow diagnosis] text:", text);
+  console.log("[NIRA flow diagnosis] has selectedReferenceImage:", !!selectedReferenceImage);
+  console.log("[activeImage] before routing", {
+    hasActiveImage: Boolean(activeImage),
+    source: activeImage?.source,
+    conversationId: activeImage?.conversationId,
+    hasBlob: Boolean(activeImage?.blob),
+    mimeType: activeImage?.mimeType,
+    isRestoringActiveImage
+  });
 
   addMessage("user", text);
   input.value = "";
@@ -679,18 +1429,141 @@ const thinkingDiv = document.createElement("div");
     messages.appendChild(thinkingDiv);
     messages.scrollTop = messages.scrollHeight;
   try {
-   
-    const res = await fetch("/chat", {
+    if (selectedReferenceImage) {
+      console.log("[NIRA flow diagnosis] endpoint selected: /api/images/edit reference-image");
+      const formData = new FormData();
+      formData.append("prompt", text);
+      formData.append("conversationId", activeConversationId || "");
+      formData.append("generationType", "reference-image");
+      formData.append("image", selectedReferenceImage);
+
+      const res = await authenticatedFetch("/api/images/edit", {
+        method: "POST",
+        body: formData
+      });
+
+      const data = await res.json();
+      thinkingDiv.remove();
+
+      if (!res.ok) {
+        console.error("OpenAI reference image generation details:", data.details);
+        addMessage("bot", data.error || "Reference image generation failed.");
+        return;
+      }
+
+      addImageMessage(data.image.b64_json, data.image.mimeType);
+      applyConversationResponse(data, text);
+      clearSelectedReferenceImage();
+      return;
+    }
+
+    const routeRes = await authenticatedFetch("/api/intent/route", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: text })
+      body: JSON.stringify({
+        text,
+        hasActiveImage: Boolean(activeImage),
+        hasUploadedImage: Boolean(selectedReferenceImage)
+      })
+    });
+
+    const routeData = await routeRes.json();
+
+    if (!routeRes.ok) {
+      thinkingDiv.remove();
+      console.error("[NIRA flow diagnosis] intent route failed:", routeData);
+      addMessage("bot", routeData.error || "Unable to route your request.");
+      return;
+    }
+
+    const action = routeData.action;
+    const routedPrompt = routeData.normalizedPrompt || text;
+    console.log("[NIRA flow diagnosis] intent route:", routeData);
+
+    if (action === "image_generate") {
+      console.log("[NIRA flow diagnosis] endpoint selected: /api/images/generate");
+      const res = await authenticatedFetch("/api/images/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prompt: routedPrompt,
+          conversationId: activeConversationId
+        })
+      });
+
+      const data = await res.json();
+      thinkingDiv.remove();
+
+      if (!res.ok) {
+        console.error("OpenAI image generation details:", data.details);
+        addMessage("bot", data.error || "Image generation failed.");
+        return;
+      }
+
+      addImageMessage(
+        data.imageBase64 || data.image?.b64_json,
+        data.mimeType || data.image?.mimeType || "image/png"
+      );
+      applyConversationResponse(data, routedPrompt);
+      return;
+    }
+
+    if (action === "image_edit") {
+      if (!activeImage) {
+        thinkingDiv.remove();
+        addMessage("bot", "Necesito que subas o generes una imagen antes de poder editarla.");
+        return;
+      }
+
+      console.log("[NIRA flow diagnosis] endpoint selected: /api/images/edit edit");
+      const formData = new FormData();
+      formData.append("prompt", routedPrompt);
+      formData.append("conversationId", activeConversationId || "");
+      formData.append("generationType", "edit");
+      formData.append(
+        "image",
+        activeImage.blob,
+        `active-image.${activeImage.mimeType === "image/jpeg" ? "jpg" : "png"}`
+      );
+
+      const res = await authenticatedFetch("/api/images/edit", {
+        method: "POST",
+        body: formData
+      });
+
+      const data = await res.json();
+      thinkingDiv.remove();
+
+      if (!res.ok) {
+        console.error("OpenAI image edit details:", data.details);
+        addMessage("bot", data.error || "Image edit failed.");
+        return;
+      }
+
+      addImageMessage(data.image.b64_json, data.image.mimeType);
+      applyConversationResponse(data, routedPrompt);
+      return;
+    }
+
+    console.log("[NIRA flow diagnosis] endpoint selected: /chat");
+    const res = await authenticatedFetch("/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: routedPrompt,
+        conversationId: activeConversationId
+      })
     });
     
     const data = await res.json();
+    applyConversationResponse(data, routedPrompt);
     thinkingDiv.remove();
     addMessage("bot", data.reply || "No response received.");
   } catch {
+    thinkingDiv.remove();
     addMessage("bot", "Server not responding");
+  } finally {
+    isSending = false;
   }
 }
 
@@ -751,7 +1624,7 @@ hideVoiceWave();
     const formData = new FormData();
     formData.append("audio", blob);
 
-    const res = await fetch("/transcribe", {
+    const res = await authenticatedFetch("/transcribe", {
       method: "POST",
       body: formData
     });
@@ -784,6 +1657,87 @@ startRecording();
 }
 
 });
+</script>
+
+<script type="module">
+try {
+  const {
+    getAccessToken,
+    getCachedUserProfile,
+    getSupabaseClient,
+    logout,
+    requireAuthentication
+  } = await import("./supabase-client.js");
+
+  const session = await requireAuthentication();
+
+  if (!session) {
+    window.resolveNiraAuth({
+      fetch: window.fetch.bind(window),
+      logout: () => window.location.replace("/auth.html")
+    });
+  } else {
+    const profile = getCachedUserProfile();
+    const profileName = profile?.name?.trim() || session.user?.email?.trim();
+    const profilePlan = profile?.plan?.trim();
+    const profileDisplay = document.getElementById("userProfile");
+    const profileNameElement = document.getElementById("profileName");
+    const profilePlanElement = document.getElementById("profilePlan");
+
+    if (profileName && profileDisplay && profileNameElement && profilePlanElement) {
+      profileNameElement.textContent = profileName;
+
+      if (profilePlan) {
+        profilePlanElement.textContent =
+          profilePlan.charAt(0).toUpperCase() + profilePlan.slice(1).toLowerCase();
+        profilePlanElement.hidden = false;
+      } else {
+        profilePlanElement.hidden = true;
+      }
+
+      profileDisplay.hidden = false;
+    }
+
+    const supabase = await getSupabaseClient();
+
+    supabase.auth.onAuthStateChange(event => {
+      if (event === "SIGNED_OUT") {
+        window.location.replace("/auth.html");
+      }
+    });
+
+    window.resolveNiraAuth({
+      fetch: async (url, options = {}) => {
+        const accessToken = await getAccessToken();
+
+        if (!accessToken) {
+          window.location.replace("/auth.html");
+          throw new Error("Authentication required.");
+        }
+
+        const headers = new Headers(options.headers || {});
+        headers.set("Authorization", `Bearer ${accessToken}`);
+
+        const response = await window.fetch(url, { ...options, headers });
+
+        if (response.status === 401) {
+          await logout();
+          throw new Error("Your session has expired.");
+        }
+
+        return response;
+      },
+      logout
+    });
+  }
+} catch (error) {
+  console.error("NIRA authentication failed to initialize:", error);
+  window.resolveNiraAuth({
+    fetch: window.fetch.bind(window),
+    logout: () => window.location.replace("/auth.html")
+  });
+  window.location.replace("/auth.html");
+}
 </script>
 
 </body>

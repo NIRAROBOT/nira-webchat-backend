@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign in | NIRA AI</title>
+  <style>
+    * { box-sizing: border-box; }
+
+    html, body {
+      width: 100%;
+      min-height: 100%;
+      margin: 0;
+    }
+
+    body {
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      color: #f5f9ff;
+      background:
+        radial-gradient(circle at top, rgba(45, 90, 160, 0.28) 0%, rgba(10, 15, 28, 1) 38%, #000 100%);
+      font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    .auth-shell {
+      width: min(100%, 440px);
+      padding: 34px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 24px;
+      background: linear-gradient(180deg, rgba(18, 22, 30, 0.94), rgba(8, 11, 18, 0.97));
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.5), 0 0 100px rgba(80, 180, 255, 0.1);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      margin-bottom: 8px;
+    }
+
+    .brand img {
+      width: 42px;
+      height: 42px;
+      object-fit: contain;
+    }
+
+    .brand-name {
+      font-size: 24px;
+      font-weight: 750;
+      letter-spacing: 0.4px;
+    }
+
+    .subtitle {
+      margin: 0 0 28px;
+      color: rgba(255, 255, 255, 0.64);
+      text-align: center;
+      line-height: 1.5;
+    }
+
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-bottom: 24px;
+      padding: 5px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .tab {
+      padding: 11px;
+      border: 0;
+      border-radius: 10px;
+      color: rgba(255, 255, 255, 0.65);
+      background: transparent;
+      font: inherit;
+      font-weight: 650;
+      cursor: pointer;
+    }
+
+    .tab.active {
+      color: white;
+      background: rgba(37, 99, 235, 0.75);
+      box-shadow: 0 4px 14px rgba(37, 99, 235, 0.25);
+    }
+
+    .auth-form { display: grid; gap: 16px; }
+    .hidden { display: none; }
+
+    .auth-form h1 {
+      margin: 0;
+      font-size: 23px;
+    }
+
+    .auth-form p {
+      margin: -6px 0 2px;
+      color: rgba(255, 255, 255, 0.62);
+      line-height: 1.5;
+    }
+
+    label {
+      display: grid;
+      gap: 8px;
+      color: rgba(255, 255, 255, 0.82);
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    input {
+      width: 100%;
+      min-height: 48px;
+      padding: 0 14px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 12px;
+      outline: none;
+      color: white;
+      background: rgba(255, 255, 255, 0.055);
+      font: inherit;
+    }
+
+    input:focus {
+      border-color: rgba(29, 155, 240, 0.7);
+      box-shadow: 0 0 0 3px rgba(29, 155, 240, 0.12);
+    }
+
+    .primary-button {
+      min-height: 49px;
+      border: 0;
+      border-radius: 12px;
+      color: white;
+      background: linear-gradient(135deg, #2563eb, #1d9bf0);
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 8px 22px rgba(37, 99, 235, 0.28);
+    }
+
+    button:disabled { opacity: 0.6; cursor: wait; }
+
+    .text-button {
+      padding: 0;
+      border: 0;
+      color: #63b3ff;
+      background: none;
+      font: inherit;
+      cursor: pointer;
+      text-align: left;
+    }
+
+    .form-footer { text-align: center; }
+
+    #authMessage {
+      min-height: 22px;
+      margin: 18px 0 0;
+      color: #ffb4b4;
+      text-align: center;
+      font-size: 14px;
+      line-height: 1.45;
+    }
+
+    #authMessage.success { color: #8ee6bb; }
+
+    @media (max-width: 520px) {
+      body { padding: 14px; }
+      .auth-shell { padding: 26px 20px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="auth-shell">
+    <div class="brand">
+      <img src="nira-logo.png" alt="NIRA logo" />
+      <div class="brand-name">NIRA AI</div>
+    </div>
+    <p class="subtitle">Your intelligent creative companion.</p>
+
+    <div id="authTabs" class="tabs" role="tablist" aria-label="Authentication options">
+      <button class="tab active" type="button" data-view="login" role="tab">Sign in</button>
+      <button class="tab" type="button" data-view="register" role="tab">Create account</button>
+    </div>
+
+    <form id="loginForm" class="auth-form" data-form="login">
+      <label>Email
+        <input name="email" type="email" autocomplete="email" required />
+      </label>
+      <label>Password
+        <input name="password" type="password" autocomplete="current-password" required />
+      </label>
+      <button class="primary-button" type="submit">Sign in</button>
+      <button class="text-button form-footer" type="button" data-view="forgot">Forgot your password?</button>
+    </form>
+
+    <form id="registerForm" class="auth-form hidden" data-form="register">
+      <label>Name
+        <input name="name" type="text" autocomplete="name" required />
+      </label>
+      <label>Email
+        <input name="email" type="email" autocomplete="email" required />
+      </label>
+      <label>Password
+        <input name="password" type="password" autocomplete="new-password" minlength="6" required />
+      </label>
+      <label>Confirm password
+        <input name="confirmPassword" type="password" autocomplete="new-password" minlength="6" required />
+      </label>
+      <button class="primary-button" type="submit">Create account</button>
+    </form>
+
+    <form id="forgotForm" class="auth-form hidden" data-form="forgot">
+      <h1>Reset your password</h1>
+      <p>Enter your email and we’ll send you a secure reset link.</p>
+      <label>Email
+        <input name="email" type="email" autocomplete="email" required />
+      </label>
+      <button class="primary-button" type="submit">Send reset link</button>
+      <button class="text-button form-footer" type="button" data-view="login">Back to sign in</button>
+    </form>
+
+    <form id="resetForm" class="auth-form hidden" data-form="reset">
+      <h1>Choose a new password</h1>
+      <p>Your new password must contain at least six characters.</p>
+      <label>New password
+        <input name="password" type="password" autocomplete="new-password" minlength="6" required />
+      </label>
+      <label>Confirm password
+        <input name="confirmPassword" type="password" autocomplete="new-password" minlength="6" required />
+      </label>
+      <button class="primary-button" type="submit">Update password</button>
+    </form>
+
+    <p id="authMessage" role="status" aria-live="polite"></p>
+  </main>
+
+  <script type="module" src="auth.js"></script>
+</body>
+</html>
