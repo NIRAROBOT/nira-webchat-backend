@@ -1,12 +1,13 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
 
 let clientPromise;
+let authConfigPromise;
 let currentUserProfile = null;
 let currentProfileUserId = null;
 
-export function getSupabaseClient() {
-  if (!clientPromise) {
-    clientPromise = fetch("/auth-config")
+function getAuthConfig() {
+  if (!authConfigPromise) {
+    authConfigPromise = fetch("/auth-config")
       .then(async response => {
         const config = await response.json();
 
@@ -14,6 +15,22 @@ export function getSupabaseClient() {
           throw new Error(config.error || "Unable to load authentication settings.");
         }
 
+        return config;
+      });
+  }
+
+  return authConfigPromise;
+}
+
+export async function getAuthRedirectUrl() {
+  const config = await getAuthConfig();
+  return config.authRedirectUrl || `${window.location.origin}/auth.html`;
+}
+
+export function getSupabaseClient() {
+  if (!clientPromise) {
+    clientPromise = getAuthConfig()
+      .then(config => {
         const supabaseUrl = config.supabaseUrl?.trim();
         const supabaseAnonKey = config.supabaseAnonKey?.trim();
 

@@ -18,6 +18,7 @@ app.use(express.static("."));
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
 const SUPABASE_URL = process.env.SUPABASE_URL?.replace(/\/$/, "");
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY;
+const SITE_URL = process.env.SITE_URL?.replace(/\/$/, "");
 const GENERATED_IMAGES_BUCKET = "generated-images";
 
 app.get("/auth-config", (req, res) => {
@@ -29,7 +30,9 @@ app.get("/auth-config", (req, res) => {
 
   return res.json({
     supabaseUrl: SUPABASE_URL,
-    supabaseAnonKey: SUPABASE_ANON_KEY
+    supabaseAnonKey: SUPABASE_ANON_KEY,
+    siteUrl: SITE_URL || null,
+    authRedirectUrl: SITE_URL ? `${SITE_URL}/auth.html` : null
   });
 });
 

@@ -1,4 +1,4 @@
-import { getSupabaseClient, redirectIfAuthenticated } from "./supabase-client.js";
+import { getAuthRedirectUrl, getSupabaseClient, redirectIfAuthenticated } from "./supabase-client.js";
 
 const forms = [...document.querySelectorAll("[data-form]")];
 const tabs = [...document.querySelectorAll(".tab")];
@@ -33,6 +33,7 @@ document.addEventListener("click", event => {
 async function initializeAuth() {
   try {
     const supabase = await getSupabaseClient();
+    const authRedirectUrl = await getAuthRedirectUrl();
     const recoveryLink = new URLSearchParams(window.location.hash.slice(1)).get("type") === "recovery";
 
     supabase.auth.onAuthStateChange(event => {
@@ -87,7 +88,7 @@ async function initializeAuth() {
           data: {
             name: data.get("name").trim()
           },
-          emailRedirectTo: `${window.location.origin}/auth.html`
+          emailRedirectTo: authRedirectUrl
         }
       });
 
@@ -113,7 +114,7 @@ async function initializeAuth() {
       setMessage("");
 
       const { error } = await supabase.auth.resetPasswordForEmail(data.get("email").trim(), {
-        redirectTo: `${window.location.origin}/auth.html`
+        redirectTo: authRedirectUrl
       });
 
       setSubmitting(form, false);
