@@ -125,6 +125,49 @@
       box-shadow: 0 0 0 3px rgba(29, 155, 240, 0.12);
     }
 
+
+    .password-field {
+      position: relative;
+      display: block;
+    }
+
+    .password-field input {
+      padding-right: 48px;
+    }
+
+    .password-toggle {
+      position: absolute;
+      top: 50%;
+      right: 12px;
+      z-index: 2;
+      transform: translateY(-50%);
+      display: grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      border: 0;
+      border-radius: 8px;
+      color: #333;
+      background: transparent;
+      cursor: pointer;
+    }
+
+    .password-toggle:hover,
+    .password-toggle:focus-visible {
+      color: #222;
+      background: rgba(0, 0, 0, 0.06);
+      outline: none;
+    }
+
+    .password-toggle svg {
+      width: 19px;
+      height: 19px;
+      color: #333;
+      stroke: currentColor;
+      pointer-events: none;
+    }
+
     .primary-button {
       min-height: 49px;
       border: 0;
@@ -186,7 +229,15 @@
         <input name="email" type="email" autocomplete="email" required />
       </label>
       <label>Password
-        <input name="password" type="password" autocomplete="current-password" required />
+        <span class="password-field">
+          <input name="password" type="password" autocomplete="current-password" required />
+          <button class="password-toggle" type="button" data-password-toggle aria-label="Show password">
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z" />
+              <circle cx="12" cy="12" r="2.8" />
+            </svg>
+          </button>
+        </span>
       </label>
       <button class="primary-button" type="submit">Sign in</button>
       <button class="text-button form-footer" type="button" data-view="forgot">Forgot your password?</button>
@@ -200,10 +251,26 @@
         <input name="email" type="email" autocomplete="email" required />
       </label>
       <label>Password
-        <input name="password" type="password" autocomplete="new-password" minlength="6" required />
+        <span class="password-field">
+          <input name="password" type="password" autocomplete="new-password" minlength="6" required />
+          <button class="password-toggle" type="button" data-password-toggle aria-label="Show password">
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z" />
+              <circle cx="12" cy="12" r="2.8" />
+            </svg>
+          </button>
+        </span>
       </label>
       <label>Confirm password
-        <input name="confirmPassword" type="password" autocomplete="new-password" minlength="6" required />
+        <span class="password-field">
+          <input name="confirmPassword" type="password" autocomplete="new-password" minlength="6" required />
+          <button class="password-toggle" type="button" data-password-toggle aria-label="Show password">
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z" />
+              <circle cx="12" cy="12" r="2.8" />
+            </svg>
+          </button>
+        </span>
       </label>
       <button class="primary-button" type="submit">Create account</button>
     </form>
@@ -222,10 +289,26 @@
       <h1>Choose a new password</h1>
       <p>Your new password must contain at least six characters.</p>
       <label>New password
-        <input name="password" type="password" autocomplete="new-password" minlength="6" required />
+        <span class="password-field">
+          <input name="password" type="password" autocomplete="new-password" minlength="6" required />
+          <button class="password-toggle" type="button" data-password-toggle aria-label="Show password">
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z" />
+              <circle cx="12" cy="12" r="2.8" />
+            </svg>
+          </button>
+        </span>
       </label>
       <label>Confirm password
-        <input name="confirmPassword" type="password" autocomplete="new-password" minlength="6" required />
+        <span class="password-field">
+          <input name="confirmPassword" type="password" autocomplete="new-password" minlength="6" required />
+          <button class="password-toggle" type="button" data-password-toggle aria-label="Show password">
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z" />
+              <circle cx="12" cy="12" r="2.8" />
+            </svg>
+          </button>
+        </span>
       </label>
       <button class="primary-button" type="submit">Update password</button>
     </form>

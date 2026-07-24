@@ -23,6 +23,22 @@ function setSubmitting(form, submitting) {
 }
 
 document.addEventListener("click", event => {
+  const passwordToggle = event.target.closest("[data-password-toggle]");
+
+  if (passwordToggle) {
+    const field = passwordToggle.closest(".password-field");
+    const input = field?.querySelector("input");
+
+    if (!input) {
+      return;
+    }
+
+    const shouldShow = input.type === "password";
+    input.type = shouldShow ? "text" : "password";
+    passwordToggle.setAttribute("aria-label", shouldShow ? "Hide password" : "Show password");
+    return;
+  }
+
   const viewButton = event.target.closest("[data-view]");
 
   if (viewButton) {

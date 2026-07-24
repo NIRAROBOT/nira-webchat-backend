@@ -1131,7 +1131,8 @@ function animateParticles() {
 initParticles();
 animateParticles();
 
-let activeConversationId = localStorage.getItem("niraActiveConversationId");
+let activeConversationId = null;
+localStorage.removeItem("niraActiveConversationId");
 let savedConversations = [];
 let isSending = false;
 
@@ -1372,20 +1373,9 @@ async function loadConversation(conversationId) {
 async function initializeConversations() {
   try {
     await loadConversations();
-
-    if (
-      activeConversationId &&
-      savedConversations.some(conversation => conversation.id === activeConversationId)
-    ) {
-      await loadConversation(activeConversationId);
-    } else if (activeConversationId) {
-      activeConversationId = null;
-      localStorage.removeItem("niraActiveConversationId");
-      messages.innerHTML = "";
-      renderConversationList(savedConversations);
-    } else {
-      messages.innerHTML = "";
-    }
+    messages.innerHTML = "";
+    clearActiveImage();
+    renderConversationList(savedConversations);
   } catch (error) {
     console.error("Conversation initialization error:", error);
   }
